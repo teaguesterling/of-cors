@@ -15,6 +15,9 @@ final class Config
         'APP_HOST' => 'of-cors.koowee.org',
         'ECHO_HOST' => 'of-cors-echo.koowee.org',
         'CACHE_HOST' => 'of-cors-cache.koowee.org',
+        'NONCE_DSN' => '',
+        'NONCE_USER' => '',
+        'NONCE_PASS' => '',
     ];
 
     /** @var array<string,string|bool>|null */
@@ -48,10 +51,29 @@ final class Config
         self::$values = $values;
     }
 
+    /** Where overrides are read from. It sits in the repo root, never under public/. */
+    public static function localPath(): string
+    {
+        return dirname(__DIR__) . '/config.local.php';
+    }
+
+    /** A secret value. Throws when it is empty or shorter than 32 bytes. */
+    public static function secret(string $key): string
+    {
+        if ($key !== 'TOKEN_SECRET') {
+            throw new \InvalidArgumentException("Not a secret key: $key");
+        }
+        $v = self::get($key);
+        if (!is_string($v) || strlen($v) < 32) {
+            throw new \RuntimeException("$key is missing or shorter than 32 bytes");
+        }
+        return $v;
+    }
+
     public static function get(string $key): string|bool
     {
         if (self::$values === null) {
-            self::load(dirname(__DIR__) . '/config.local.php');
+            self::load(self::localPath());
         }
         if (!array_key_exists($key, self::$values)) {
             throw new \InvalidArgumentException("Unknown config key: $key");

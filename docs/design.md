@@ -77,3 +77,7 @@ the only server-side state in the echo path.
   answers. Everything else is a fixed 404 that carries the headers above.
 
 The cache switch is `CACHE_ENABLED`. Its default is `false`.
+
+## Files on the server
+
+Each host's document root is one folder under `public/`. Code in `src/` and the untracked `config.local.php` sit outside every document root, so no URL reaches them. Secrets live only in `config.local.php`. A test checks that this file is not under `public/`. `TOKEN_SECRET` must be at least 32 bytes; a shorter or empty one is an error, never a weak token.

@@ -15,6 +15,8 @@ final class ConfigTest extends TestCase
 
     public function test_cache_is_off_by_default(): void
     {
+        // A path that does not exist, so a config.local.php in the repo cannot change the result.
+        Config::load('/nonexistent/' . bin2hex(random_bytes(4)));
         $this->assertFalse(Config::get('CACHE_ENABLED'));
     }
 
@@ -35,4 +37,50 @@ final class ConfigTest extends TestCase
         $this->assertFalse(Config::get('CACHE_ENABLED'));
         unlink($f);
     }
+
+    public function test_secret_refuses_the_default_empty_value(): void
+    {
+        $f = tempnam(sys_get_temp_dir(), 'ofc');
+        file_put_contents($f, "<?php return [];");
+        Config::load($f);
+        $this->expectException(\RuntimeException::class);
+        try {
+            Config::secret('TOKEN_SECRET');
+        } finally {
+            unlink($f);
+        }
+    }
+
+    public function test_secret_refuses_31_bytes_and_accepts_32(): void
+    {
+        $f = tempnam(sys_get_temp_dir(), 'ofc');
+        file_put_contents($f, "<?php return ['TOKEN_SECRET' => '" . str_repeat('a', 31) . "'];");
+        Config::load($f);
+        try {
+            Config::secret('TOKEN_SECRET');
+            $this->fail('accepted 31 bytes');
+        } catch (\RuntimeException) {
+            $this->addToAssertionCount(1);
+        }
+        file_put_contents($f, "<?php return ['TOKEN_SECRET' => '" . str_repeat('a', 32) . "'];");
+        Config::load($f);
+        $this->assertSame(str_repeat('a', 32), Config::secret('TOKEN_SECRET'));
+        unlink($f);
+    }
+
+    public function test_secret_refuses_a_non_secret_key(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Config::secret('CACHE_ENABLED');
+    }
+
+    public function test_config_file_is_outside_the_web_root(): void
+    {
+        $public = realpath(dirname(__DIR__) . '/public');
+        $this->assertNotFalse($public);
+        $dir = realpath(dirname(Config::localPath()));
+        $this->assertNotFalse($dir);
+        $this->assertFalse(str_starts_with($dir . '/', $public . '/'), 'config.local.php must not be under public/');
+    }
 }
+
