@@ -7,5 +7,5 @@ cd "$(dirname "$0")"
 mode=-n
 [ "${1:-}" = "--go" ] && mode=
 # shellcheck disable=SC2086
-exec rsync -rlv $mode --exclude 'config.local.php' --exclude '.*' \
+exec rsync -rlv $mode --exclude 'config.local.php' --exclude '.git*' --exclude '.phpunit*' \
     public src web "$DEPLOY_TARGET"

@@ -109,6 +109,14 @@ final class TokenTest extends TestCase
         $this->assertNotSame(Token::mint(self::ECHO, 1000), Token::mint(self::ECHO, 1000));
     }
 
+    public function test_a_31_byte_secret_is_an_error(): void
+    {
+        file_put_contents($this->cfg, "<?php return ['TOKEN_SECRET' => '" . str_repeat('a', 31) . "'];");
+        Config::load($this->cfg);
+        $this->expectException(\RuntimeException::class);
+        Token::mint(self::ECHO, 1000);
+    }
+
     public function test_no_secret_is_an_error_not_a_weak_token(): void
     {
         file_put_contents($this->cfg, "<?php return [];");

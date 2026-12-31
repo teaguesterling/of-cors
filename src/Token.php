@@ -56,10 +56,7 @@ final class Token
 
     private static function sign(string $payload): string
     {
-        $secret = Config::get('TOKEN_SECRET');
-        if (!is_string($secret) || strlen($secret) < 16) {
-            throw new \RuntimeException('TOKEN_SECRET is missing or shorter than 16 characters');
-        }
+        $secret = Config::secret('TOKEN_SECRET');
         return hash_hmac('sha256', $payload, $secret, true);
     }
 

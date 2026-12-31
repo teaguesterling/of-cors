@@ -36,6 +36,8 @@ Set `DEPLOY_TARGET` to an rsync destination first.
 
 ## Config
 
+Each host's document root is its own folder under `public/` (`public/app`, `public/echo`, `public/cache`) and nothing else. `src/`, `web/` and `config.local.php` stay outside every document root. A test checks that the config file is not under `public/`.
+
 Copy nothing by default. To change a setting, create `config.local.php` (not
 tracked) that returns an array, for example `['TOKEN_SECRET' => '...']`.
 `CACHE_ENABLED` stays `false` unless the file sets it to `true`.
