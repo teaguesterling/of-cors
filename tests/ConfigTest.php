@@ -15,6 +15,8 @@ final class ConfigTest extends TestCase
 
     public function test_cache_is_off_by_default(): void
     {
+        // A path that does not exist, so a config.local.php in the repo cannot change the result.
+        Config::load('/nonexistent/' . bin2hex(random_bytes(4)));
         $this->assertFalse(Config::get('CACHE_ENABLED'));
     }
 
