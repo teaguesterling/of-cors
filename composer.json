@@ -1,0 +1,10 @@
+{
+    "name": "teaguesterling/of-cors",
+    "description": "Serve a static app with the CORS headers you choose",
+    "type": "project",
+    "license": "MIT",
+    "require": { "php": ">=8.5" },
+    "require-dev": { "phpunit/phpunit": "^12.0" },
+    "autoload": { "psr-4": { "OfCors\\": "src/" } },
+    "autoload-dev": { "psr-4": { "OfCors\\Tests\\": "tests/" } }
+}
