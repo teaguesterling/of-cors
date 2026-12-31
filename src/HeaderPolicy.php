@@ -24,6 +24,12 @@ final class HeaderPolicy
     private const ORIGIN = '#^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$#D';
     private const TOKEN_LIST = "#^(?:[A-Za-z0-9!\#$%&'*+.^_`|~-]+)(?:, ?[A-Za-z0-9!\#$%&'*+.^_`|~-]+)*$#D";
 
+    /** The canonical spelling of an allowed header name, or null. */
+    public static function canonicalName(string $name): ?string
+    {
+        return self::NAMES[strtolower($name)] ?? null;
+    }
+
     /**
      * @param array<string,string> $requested header name => value
      * @return array{ok:bool,headers:array<string,string>,errors:list<string>}
@@ -35,7 +41,7 @@ final class HeaderPolicy
 
         foreach ($requested as $name => $value) {
             $name = (string) $name;
-            $canon = self::NAMES[strtolower($name)] ?? null;
+            $canon = self::canonicalName($name);
             if ($canon === null) {
                 $errors[] = "Header not allowed: " . self::show($name);
                 continue;
