@@ -54,11 +54,11 @@ Only these names are accepted: `Access-Control-Allow-Origin`, `-Allow-Methods`,
 `-Allow-Headers`, `-Max-Age`, `-Allow-Credentials`, `-Expose-Headers`. Values
 hold no line break and at most 256 characters. Origins are `scheme://host[:port]`.
 The request `Origin` is never reflected. `*` with credentials is refused.
-`null` is refused. The status is always 200.
+`null` is refused. A served page always has status 200. A refused request gets 400 (bad fields), 403 (no valid token or wrong `Origin`) or 405 (not POST), with a short plain-text body and the same safe headers.
 
 ## Token
 
-An HMAC-signed token lives 60 seconds, works once, and is bound to the echo
+An HMAC-signed token is valid from the second it is issued up to 60 seconds later (inclusive), works once, and is bound to the echo
 host. The server keeps each nonce for 60 seconds so a second use fails. This is
 the only server-side state in the echo path.
 
@@ -81,3 +81,14 @@ The cache switch is `CACHE_ENABLED`. Its default is `false`.
 ## Files on the server
 
 Each host's document root is one folder under `public/`. Code in `src/` and the untracked `config.local.php` sit outside every document root, so no URL reaches them. Secrets live only in `config.local.php`. A test checks that this file is not under `public/`. `TOKEN_SECRET` must be at least 32 bytes; a shorter or empty one is an error, never a weak token.
+
+## Host settings to check before go-live
+
+These are PHP and web-server settings, not code. Check each on the live hosts and record the result.
+
+- `display_errors` is off and `expose_php` is off, so a warning never prints into a response and no `X-Powered-By` header names the PHP version.
+- Every response on the echo and cache hosts carries the three safe headers, including a 404, a 405 and a forced 500. Check with `curl -I`.
+- No parent-domain cookie is set by any host, and the hosts send no `includeSubDomains` HSTS header.
+- `config.local.php` and `src/` are outside every document root.
+- The utote namespace for the cache has `allow_plain` on, with the `pages` and `page_parts` collections declared `sealed: false`. The settings collection stays sealed.
+
