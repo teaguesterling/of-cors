@@ -47,10 +47,15 @@ final class CacheHandler
                 'body' => '',
             ]);
         }
+        $contentType = TypeClass::header($page['type']);
+        if ($contentType === null) {
+            // A record that put() would have refused. Never serve it with an empty type.
+            return self::wrap(Respond::plain(500, 'Error.'));
+        }
         return self::wrap([
             'status' => 200,
             // The type is the stored one. Nothing in the URL or the request chooses it.
-            'headers' => Respond::safeHeaders() + ['Content-Type' => (string) TypeClass::header($page['type'])],
+            'headers' => Respond::safeHeaders() + ['Content-Type' => $contentType],
             'body' => $method === 'HEAD' ? '' : $page['body'],
         ]);
     }
@@ -58,6 +63,12 @@ final class CacheHandler
     private static function notFound(): array
     {
         return self::wrap(Respond::plain(404, 'Not found.'));
+    }
+
+    /** The answer for a failure outside this class: the front controller's catch uses it. */
+    public static function failure(): array
+    {
+        return self::wrap(Respond::plain(500, 'Error.'));
     }
 
     /** @param array{status:int,headers:array<string,string>,body:string} $r */

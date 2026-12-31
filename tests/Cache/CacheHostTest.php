@@ -232,4 +232,58 @@ final class CacheHostTest extends TestCase
             proc_close($proc);
         }
     }
+
+    public function test_a_stored_type_off_the_lists_is_refused_not_served_without_a_type(): void
+    {
+        // A record another writer left in the store, with a type put() would have refused.
+        $store = new class(fn () => 1000, null) extends \OfCors\Cache\BasePageStore {
+            public array $pages = [];
+            protected function write(string $id, array $meta, string $body): void { $this->pages[$id] = ['meta' => $meta, 'body' => $body]; }
+            protected function read(string $id): ?array { return $this->pages[$id] ?? null; }
+            protected function remove(string $id): bool { unset($this->pages[$id]); return true; }
+            public function plant(string $id, string $type): void
+            {
+                $this->pages[$id] = ['meta' => ['owner' => 'a', 'type' => $type, 'created' => 1000, 'expires' => 1000 + 86400, 'size' => 1, 'taken_down' => false], 'body' => 'x'];
+            }
+        };
+        $id = 'abcdefghijklmnopqrstuvwxyz';
+        $store->plant($id, 'application/pdf');
+        $r = CacheHandler::handle(['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => "/p/$id"], $store, true);
+        $this->assertNotSame(200, $r['status']);
+        $this->assertArrayNotHasKey('Content-Type', array_filter($r['headers'], fn ($v) => $v === ''), 'no empty Content-Type');
+        $this->assertNotSame('', $r['headers']['Content-Type'] ?? 'text/plain; charset=utf-8');
+        $this->assertSafe($r, 'refused type');
+        $this->assertSame('noindex', $r['headers']['X-Robots-Tag']);
+    }
+
+    public function test_the_front_controllers_own_500_is_noindex_too(): void
+    {
+        $dir = sys_get_temp_dir() . '/ofc-cache-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $cfg = $dir . '/config.php';
+        // CACHE_ENABLED on and a relay URL the client refuses: the front controller's catch answers.
+        file_put_contents($cfg, '<?php return ' . var_export(['CACHE_ENABLED' => true, 'UTOTE_URL' => 'ftp://relay.example', 'UTOTE_NS' => 'a/b/c', 'UTOTE_TOKEN' => 't', 'APP_HOST' => 'of-cors.koowee.org'], true) . ';');
+        $router = dirname(__DIR__) . '/fixtures/cache_router.php';
+        $port = random_int(20000, 40000);
+        $proc = proc_open(['php', '-d', 'display_errors=0', '-S', "127.0.0.1:$port", $router], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, ['OF_CORS_TEST_CONFIG' => $cfg, 'PATH' => (string) getenv('PATH')]);
+        $this->assertIsResource($proc);
+        try {
+            $body = false;
+            for ($i = 0; $i < 50 && $body === false; $i++) {
+                usleep(100000);
+                $body = @file_get_contents("http://127.0.0.1:$port/p/abcdefghijklmnopqrstuvwxyz", false, stream_context_create(['http' => ['ignore_errors' => true]]));
+            }
+            $headers = $http_response_header ?? [];
+            $this->assertStringContainsString('500', $headers[0] ?? '');
+            $this->assertContains('X-Robots-Tag: noindex', $headers);
+            $this->assertContains('Cache-Control: no-store', $headers);
+            $this->assertContains('Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups', $headers);
+        } finally {
+            proc_terminate($proc);
+            proc_close($proc);
+            @unlink($cfg);
+            @rmdir($dir);
+        }
+    }
 }
+

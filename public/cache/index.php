@@ -10,6 +10,9 @@ use OfCors\Config;
 use OfCors\Respond;
 
 Respond::begin();
+// Set now, so even a PHP fatal later in this request leaves the page out of search results.
+header('X-Robots-Tag: noindex');
+header('Cache-Control: no-store');
 try {
     $enabled = Config::get('CACHE_ENABLED') === true;
     $store = null;
@@ -22,5 +25,5 @@ try {
     }
     Respond::send(CacheHandler::handle($_SERVER, $store, $enabled));
 } catch (Throwable) {
-    Respond::send(Respond::plain(500, 'Error.'));
+    Respond::send(CacheHandler::failure());
 }
