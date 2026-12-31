@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>How of-cors works, and what it costs</title>
+<link rel="stylesheet" href="/web/app.css">
+</head>
+<body>
+<main>
+<h1>How of-cors works, and what it costs</h1>
+<p>of-cors serves a copy of your page with the CORS headers you choose. Your browser downloads the page. The server never fetches a URL you name. It does not change what other servers reply, so it cannot fix CORS for the calls your page makes.</p>
+<h2>What you give up</h2>
+<ul>
+<li><strong>Cached pages have no stored data.</strong> A cached page runs in a sandbox: no cookies, no localStorage, no IndexedDB. A key you saved must be typed again at each load.</li>
+<li><strong>A sandboxed page sends Origin: null.</strong> An API that allows Origin: null allows every sandboxed page on every site, as * does.</li>
+<li><strong>Use it for keyed APIs only: never null for a cookie API.</strong> Allow null only where a key typed into the page authorizes the call. For an API that uses cookies or other ambient credentials, allowing null with credentials is a real hole.</li>
+<li><strong>There are no service workers</strong> in a served page.</li>
+<li><strong>Your page may sit on the same domain as other sites</strong> that we serve, and can look like them. Do not trust a page because of its domain.</li>
+<li><strong>A header flag can make the site unreachable</strong> for you, for example a wrong Allow-Origin. Fix the flag and load the page again.</li>
+<li><strong>A hostile app can send a typed key to its own server.</strong> The sandbox does not stop a page from sending what you type to a server of its own. Type a key only into an app you trust.</li>
+<li><strong>Old browsers</strong> (before Safari 16.4, which send no Sec-Fetch headers) are not supported for data fetches from a cached page.</li>
+<li><strong>http mode sends text in the clear.</strong> Over http, the page, any key typed into it and any reply can be read or changed on the network.</li>
+</ul>
+<p><a href="/">Back to the form</a></p>
+</main>
+</body>
+</html>

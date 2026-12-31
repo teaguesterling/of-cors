@@ -1,0 +1,8 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7fa; color: #1b1b24; }
+main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+label { display: block; margin: .6rem 0 .2rem; font-weight: 600; }
+input[type=text], select { width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; }
+button { font: inherit; padding: .5rem 1rem; margin-top: 1rem; }
+#target-host { font-family: ui-monospace, monospace; font-size: 1.2rem; }
+#target-error, .note { padding: .5rem; background: #fff3c4; border: 1px solid #c79a00; }
+@media (prefers-color-scheme: dark) { body { background: #14141b; color: #e6e6ee; } #target-error, .note { color: #3a2e00; } }

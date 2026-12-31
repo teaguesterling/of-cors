@@ -1,0 +1,4 @@
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; font: 16px/1.4 system-ui, sans-serif; }
+#banner { padding: .6rem 1rem; background: #fff3c4; color: #3a2e00; border-bottom: 2px solid #c79a00; }
+iframe { flex: 1; width: 100%; border: 0; background: #fff; }

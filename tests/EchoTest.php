@@ -174,10 +174,33 @@ final class EchoTest extends TestCase
         $this->assertSame(400, $this->call($this->good(['base' => 'javascript:alert(1)']))['status']);
     }
 
-    public function test_content_type_is_html_and_not_chosen_by_the_user(): void
+    public function test_content_type_defaults_to_html(): void
     {
-        $r = $this->call($this->good(['type' => 'text/javascript']));
-        $this->assertSame('text/html; charset=utf-8', $r['headers']['Content-Type']);
+        $this->assertSame('text/html; charset=utf-8', $this->call($this->good())['headers']['Content-Type']);
+    }
+
+    public function test_user_may_choose_a_type_from_the_lists(): void
+    {
+        $this->assertSame('text/javascript; charset=utf-8', $this->call($this->good(['type' => 'text/javascript']))['headers']['Content-Type']);
+        $this->assertSame('application/json', $this->call($this->good(['type' => 'Application/JSON; charset=x']))['headers']['Content-Type']);
+        $this->assertSame('image/svg+xml', $this->call($this->good(['type' => 'image/svg+xml']))['headers']['Content-Type']);
+    }
+
+    public function test_a_type_off_the_lists_is_refused_and_does_not_burn_the_token(): void
+    {
+        $post = $this->good(['type' => 'application/pdf']);
+        $this->assertSame(400, $this->call($post)['status']);
+        $post['type'] = 'text/plain';
+        $this->assertSame(200, $this->call($post)['status'], 'the same token still works');
+        foreach (["text/html\r\nSet-Cookie: a=b", ['x']] as $bad) {
+            $this->assertSame(400, $this->call($this->good(['type' => $bad]))['status']);
+        }
+    }
+
+    public function test_base_is_only_inserted_into_html_class_types(): void
+    {
+        $r = $this->call($this->good(['body' => '{"a":1}', 'type' => 'application/json', 'base' => 'https://a.example/']));
+        $this->assertSame('{"a":1}', $r['body']);
     }
 
     public function test_non_string_fields_are_refused(): void
@@ -185,4 +208,73 @@ final class EchoTest extends TestCase
         $this->assertSame(400, $this->call($this->good(['body' => ['x']]))['status']);
         $this->assertSame(403, $this->call($this->good(['token' => ['x']]))['status']);
     }
+
+    public function test_base_must_use_the_target_grammar(): void
+    {
+        foreach (['https://user@a.example/', 'https://user:pw@a.example/', 'https://a.example\\@b.example/', "https://a.example/\x00",
+                  'a.example/', '//a.example/', 'ftp://a.example/', 'https://a..example/', 'https://0x7f.1/', 'https://2130706433/'] as $bad) {
+            $this->assertSame(400, $this->call($this->good(['base' => $bad]))['status'], $bad);
+        }
+        $this->assertSame(200, $this->call($this->good(['body' => '<html><head></head></html>', 'base' => 'http://device.local:8080/app/']))['status']);
+    }
+
+    public function test_a_400_does_not_burn_the_token(): void
+    {
+        $post = $this->good(['base' => 'https://user@a.example/']);
+        $this->assertSame(400, $this->call($post)['status']);
+        $post['base'] = 'https://a.example/';
+        $this->assertSame(200, $this->call($post)['status'], 'the same token still works');
+        $this->assertSame(403, $this->call($post)['status'], 'and works once');
+    }
+
+    public function test_the_database_is_not_touched_until_everything_else_has_passed(): void
+    {
+        Token::useStore(new class implements \OfCors\NonceStore {
+            public function consume(string $nonce, int $expires): bool { throw new \RuntimeException('database down'); }
+        });
+        $this->assertSame(405, $this->call($this->good(), self::APP, 'GET')['status']);
+        $this->assertSame(403, $this->call($this->good(), 'null')['status']);
+        $this->assertSame(403, $this->call(['token' => 'junk', 'body' => 'x'])['status']);
+        $this->assertSame(400, $this->call($this->good(['cors' => ['Set-Cookie' => 'a']]))['status']);
+        $this->assertSame(400, $this->call($this->good(['type' => 'application/pdf']))['status']);
+        $this->expectException(\RuntimeException::class);   // only a request that passed every check reaches the store
+        $this->call($this->good());
+    }
+
+    public function test_unsigned_or_replayed_or_foreign_requests_never_reach_the_html_parser(): void
+    {
+        $calls = 0;
+        $spy = function (string $html, string $base) use (&$calls): string { $calls++; return $html; };
+        $good = $this->good(['body' => '<html><head></head></html>', 'base' => 'https://a.example/']);
+        $run = fn (array $post, ?string $origin = self::APP, string $method = 'POST') =>
+            EchoHandler::handle(['REQUEST_METHOD' => $method] + ($origin !== null ? ['HTTP_ORIGIN' => $origin] : []), $post, self::NOW, $spy);
+
+        $unsigned = $good;
+        $unsigned['token'] = 'junk';
+        $this->assertSame(403, $run($unsigned)['status']);
+        $this->assertSame(403, $run($good, 'null')['status']);
+        $this->assertSame(403, $run($good, null)['status']);
+        $this->assertSame(405, $run($good, self::APP, 'GET')['status']);
+        $other = $good;
+        $other['token'] = Token::mint('other.example', self::NOW);
+        $this->assertSame(403, $run($other)['status']);
+        $bad = $good;
+        $bad['cors'] = ['Set-Cookie' => 'a'];
+        $this->assertSame(400, $run($bad)['status']);
+        $this->assertSame(0, $calls, 'no request without a good token reached the parser');
+
+        $this->assertSame(200, $run($good)['status']);
+        $this->assertSame(1, $calls, 'a good request reached it once');
+        $this->assertSame(403, $run($good)['status']);
+        $this->assertSame(1, $calls, 'a replay did not');
+    }
+
+    public function test_every_echo_response_is_no_store(): void
+    {
+        foreach ([$this->call($this->good()), $this->call($this->good(), 'null'), $this->call([], self::APP, 'GET'),
+                  $this->call($this->good(['type' => 'application/pdf']))] as $r) {
+            $this->assertSame('no-store', $r['headers']['Cache-Control'] ?? null, (string) $r['status']);
+        }
+    }
 }
+

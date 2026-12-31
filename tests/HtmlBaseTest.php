@@ -101,4 +101,30 @@ final class HtmlBaseTest extends TestCase
             }
         }
     }
+
+    public function test_two_bases_the_first_href_wins_as_in_a_browser(): void
+    {
+        $out = HtmlBase::insert('<html><head><base href="/a/"><base href="/b/"></head></html>', self::BASE);
+        $this->assertSame(['https://a.example/a/'], $this->bases($out));
+    }
+
+    public function test_href_and_target_come_from_the_first_base_that_has_each(): void
+    {
+        $out = HtmlBase::insert('<html><head><base target="_top"><base href="/b/" target="_blank"></head></html>', self::BASE);
+        $this->assertSame(['https://a.example/b/'], $this->bases($out));
+        $this->assertStringContainsString('<base href="https://a.example/b/" target="_top">', $out);
+    }
+
+    public function test_an_svg_base_is_not_an_html_base(): void
+    {
+        $out = HtmlBase::insert('<html><head></head><body><svg><base href="/evil/"></svg></body></html>', self::BASE);
+        $doc = \Dom\HTMLDocument::createFromString($out, LIBXML_NOERROR);
+        $all = iterator_to_array($doc->getElementsByTagName('base'));
+        $html = array_values(array_filter($all, fn ($e) => $e->namespaceURI === 'http://www.w3.org/1999/xhtml'));
+        $svg = array_values(array_filter($all, fn ($e) => $e->namespaceURI === 'http://www.w3.org/2000/svg'));
+        $this->assertCount(1, $html, 'one HTML base');
+        $this->assertSame(self::BASE, $html[0]->getAttribute('href'));
+        $this->assertCount(1, $svg, 'the svg element is left in place');
+        $this->assertSame('/evil/', $svg[0]->getAttribute('href'));
+    }
 }

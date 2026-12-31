@@ -50,6 +50,9 @@ final class TargetUrl
         if (!preg_match(self::HOST, $host)) {
             return null;
         }
+        if (self::readAsAnotherAddress($host)) {
+            return null;
+        }
         $port = $p['port'] ?? null;
         if ($port !== null && ($port < 1 || $port > 65535)) {
             return null;
@@ -60,6 +63,30 @@ final class TargetUrl
             $path .= '?' . $p['query'];
         }
         return ['scheme' => strtolower($p['scheme']), 'host' => $host, 'port' => $port, 'path' => $path];
+    }
+
+    /**
+     * A browser reads a host whose last label is a number (0x7f.1, 2130706433, 127.1) as an IPv4
+     * address, so the name shown would not be the place reached. Only a plain dotted quad is allowed.
+     */
+    private static function readAsAnotherAddress(string $host): bool
+    {
+        if (str_starts_with($host, '[')) {
+            return false;
+        }
+        $labels = explode('.', $host);
+        if (!preg_match('/^(?:0x[0-9a-f]*|[0-9]+)$/', (string) end($labels))) {
+            return false;   // the last label is a name, so the host is a name
+        }
+        if (!preg_match('/^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/D', $host)) {
+            return true;
+        }
+        foreach ($labels as $l) {
+            if ((int) $l > 255) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
