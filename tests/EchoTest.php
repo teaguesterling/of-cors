@@ -1,0 +1,188 @@
+<?php
+declare(strict_types=1);
+
+namespace OfCors\Tests;
+
+use OfCors\Config;
+use OfCors\EchoHandler;
+use OfCors\MemoryNonceStore;
+use OfCors\Respond;
+use OfCors\Token;
+use PHPUnit\Framework\TestCase;
+
+final class EchoTest extends TestCase
+{
+    private const APP = 'https://of-cors.koowee.org';
+    private const ECHO_HOST = 'of-cors-echo.koowee.org';
+    private const CACHE = 'https://of-cors-cache.koowee.org';
+    private const NOW = 5000;
+    private string $cfg = '';
+
+    protected function setUp(): void
+    {
+        $this->cfg = tempnam(sys_get_temp_dir(), 'ofc');
+        file_put_contents($this->cfg, "<?php return ['TOKEN_SECRET' => '" . bin2hex(random_bytes(16)) . "'];");
+        Config::load($this->cfg);
+        Token::useStore(new MemoryNonceStore());
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->cfg);
+        Config::reset();
+    }
+
+    /** @param array<string,mixed> $post */
+    private function call(array $post, ?string $origin = self::APP, string $method = 'POST'): array
+    {
+        $server = ['REQUEST_METHOD' => $method];
+        if ($origin !== null) {
+            $server['HTTP_ORIGIN'] = $origin;
+        }
+        return EchoHandler::handle($server, $post, self::NOW);
+    }
+
+    private function good(array $extra = []): array
+    {
+        return $extra + [
+            'token' => Token::mint(self::ECHO_HOST, self::NOW),
+            'body' => '<p>hello</p>',
+            'cors' => ['Access-Control-Allow-Origin' => 'https://b.example'],
+        ];
+    }
+
+    private function assertSafe(array $r): void
+    {
+        $this->assertSame(Respond::safeHeaders()['Content-Security-Policy'], $r['headers']['Content-Security-Policy'] ?? null);
+        $this->assertSame('nosniff', $r['headers']['X-Content-Type-Options'] ?? null);
+        $this->assertSame('no-referrer', $r['headers']['Referrer-Policy'] ?? null);
+    }
+
+    public function test_safe_headers_are_exactly_the_three(): void
+    {
+        $this->assertSame([
+            'Content-Security-Policy' => 'sandbox allow-scripts allow-forms allow-popups',
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+        ], Respond::safeHeaders());
+        $csp = Respond::safeHeaders()['Content-Security-Policy'];
+        foreach (['allow-same-origin', 'allow-top-navigation', 'allow-modals', 'allow-downloads', 'allow-popups-to-escape-sandbox'] as $bad) {
+            $this->assertStringNotContainsString($bad, $csp);
+        }
+    }
+
+    public function test_echo_always_200_with_sandbox_header(): void
+    {
+        $r = $this->call($this->good());
+        $this->assertSame(200, $r['status']);
+        $this->assertSame('<p>hello</p>', $r['body']);
+        $this->assertSafe($r);
+        $this->assertSame('https://b.example', $r['headers']['Access-Control-Allow-Origin']);
+    }
+
+    public function test_echo_refuses_without_token(): void
+    {
+        $post = $this->good();
+        unset($post['token']);
+        $r = $this->call($post);
+        $this->assertSame(403, $r['status']);
+        $this->assertSafe($r);
+        $this->assertStringNotContainsString('hello', $r['body']);
+    }
+
+    public function test_echo_refuses_a_used_token(): void
+    {
+        $post = $this->good();
+        $this->assertSame(200, $this->call($post)['status']);
+        $this->assertSame(403, $this->call($post)['status']);
+    }
+
+    public function test_echo_refuses_origin_null(): void
+    {
+        $r = $this->call($this->good(), 'null');
+        $this->assertSame(403, $r['status']);
+        $this->assertSafe($r);
+    }
+
+    public function test_echo_refuses_cache_host_origin(): void
+    {
+        $this->assertSame(403, $this->call($this->good(), self::CACHE)['status']);
+    }
+
+    public function test_echo_refuses_missing_and_look_alike_origin(): void
+    {
+        foreach ([null, 'https://of-cors.koowee.org.evil.example', 'http://of-cors.koowee.org', 'https://of-cors.koowee.org/', 'HTTPS://of-cors.koowee.org'] as $o) {
+            $this->assertSame(403, $this->call($this->good(), $o)['status'], (string) $o);
+        }
+    }
+
+    public function test_a_refused_origin_does_not_burn_the_token(): void
+    {
+        $post = $this->good();
+        $this->assertSame(403, $this->call($post, 'null')['status']);
+        $this->assertSame(200, $this->call($post)['status']);
+    }
+
+    public function test_echo_refuses_get(): void
+    {
+        $r = $this->call($this->good(), self::APP, 'GET');
+        $this->assertSame(405, $r['status']);
+        $this->assertSafe($r);
+    }
+
+    public function test_echo_refuses_a_token_for_another_host(): void
+    {
+        $post = $this->good(['token' => Token::mint('other.example', self::NOW)]);
+        $this->assertSame(403, $this->call($post)['status']);
+    }
+
+    public function test_bad_cors_header_gives_400_and_no_body(): void
+    {
+        $r = $this->call($this->good(['cors' => ['Set-Cookie' => 'a=b']]));
+        $this->assertSame(400, $r['status']);
+        $this->assertSafe($r);
+        $this->assertArrayNotHasKey('Set-Cookie', $r['headers']);
+        $this->assertStringNotContainsString('hello', $r['body']);
+    }
+
+    public function test_echo_sets_no_cookie(): void
+    {
+        foreach ([$this->call($this->good()), $this->call([]), $this->call($this->good(), 'null')] as $r) {
+            foreach (array_keys($r['headers']) as $name) {
+                $this->assertNotSame('set-cookie', strtolower($name));
+            }
+        }
+    }
+
+    public function test_php_tags_are_returned_unchanged_and_not_run(): void
+    {
+        $body = '<?php echo 1; ?>';
+        $r = $this->call($this->good(['body' => $body]));
+        $this->assertSame($body, $r['body']);
+    }
+
+    public function test_base_is_inserted_only_when_asked(): void
+    {
+        $plain = $this->call($this->good(['body' => '<html><head></head></html>']));
+        $this->assertStringNotContainsString('<base', $plain['body']);
+        $with = $this->call($this->good(['body' => '<html><head></head></html>', 'base' => 'https://a.example/app/']));
+        $this->assertStringContainsString('<head><base href="https://a.example/app/">', $with['body']);
+    }
+
+    public function test_bad_base_is_refused(): void
+    {
+        $this->assertSame(400, $this->call($this->good(['base' => 'javascript:alert(1)']))['status']);
+    }
+
+    public function test_content_type_is_html_and_not_chosen_by_the_user(): void
+    {
+        $r = $this->call($this->good(['type' => 'text/javascript']));
+        $this->assertSame('text/html; charset=utf-8', $r['headers']['Content-Type']);
+    }
+
+    public function test_non_string_fields_are_refused(): void
+    {
+        $this->assertSame(400, $this->call($this->good(['body' => ['x']]))['status']);
+        $this->assertSame(403, $this->call($this->good(['token' => ['x']]))['status']);
+    }
+}

@@ -15,6 +15,9 @@ final class Config
         'APP_HOST' => 'of-cors.koowee.org',
         'ECHO_HOST' => 'of-cors-echo.koowee.org',
         'CACHE_HOST' => 'of-cors-cache.koowee.org',
+        'NONCE_DSN' => '',
+        'NONCE_USER' => '',
+        'NONCE_PASS' => '',
     ];
 
     /** @var array<string,string|bool>|null */
