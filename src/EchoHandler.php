@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace OfCors;
 
+use OfCors\Cache\TypeClass;
+
 /** POST /serve: returns the body the browser posted, with the CORS headers the user chose. */
 final class EchoHandler
 {
@@ -28,14 +30,19 @@ final class EchoHandler
         $body = $post['body'] ?? null;
         $cors = $post['cors'] ?? [];
         $base = $post['base'] ?? null;
-        if (!is_string($body) || !is_array($cors) || ($base !== null && !is_string($base))) {
+        $type = $post['type'] ?? 'text/html';
+        if (!is_string($body) || !is_array($cors) || ($base !== null && !is_string($base)) || !is_string($type)) {
             return Respond::plain(400, 'Bad request.');
+        }
+        $contentType = TypeClass::header($type);
+        if ($contentType === null) {
+            return Respond::plain(400, 'This content type is not allowed.');
         }
         $policy = HeaderPolicy::check(array_map(fn ($v) => is_string($v) ? $v : "\0", $cors));
         if (!$policy['ok']) {
             return Respond::plain(400, implode("\n", $policy['errors']));
         }
-        if ($base !== null && $base !== '') {
+        if ($base !== null && $base !== '' && TypeClass::of($type) === 'html') {
             try {
                 $body = HtmlBase::insert($body, $base);
             } catch (\InvalidArgumentException) {
@@ -50,7 +57,7 @@ final class EchoHandler
 
         return [
             'status' => 200,
-            'headers' => $policy['headers'] + Respond::safeHeaders() + ['Content-Type' => 'text/html; charset=utf-8'],
+            'headers' => $policy['headers'] + Respond::safeHeaders() + ['Content-Type' => $contentType],
             'body' => $body,
         ];
     }
