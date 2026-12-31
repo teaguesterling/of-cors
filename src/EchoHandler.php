@@ -13,7 +13,18 @@ final class EchoHandler
      * @param array<string,mixed> $post like $_POST
      * @return array{status:int,headers:array<string,string>,body:string}
      */
-    public static function handle(array $server, array $post, int $now): array
+    public static function handle(array $server, array $post, int $now, ?\Closure $insertBase = null): array
+    {
+        $r = self::run($server, $post, $now, $insertBase ?? HtmlBase::insert(...));
+        $r['headers']['Cache-Control'] = 'no-store';
+        return $r;
+    }
+
+    /**
+     * @param \Closure(string,string):string $insertBase
+     * @return array{status:int,headers:array<string,string>,body:string}
+     */
+    private static function run(array $server, array $post, int $now, \Closure $insertBase): array
     {
         if (($server['REQUEST_METHOD'] ?? '') !== 'POST') {
             return Respond::plain(405, 'Use POST.');
@@ -53,7 +64,7 @@ final class EchoHandler
             return Respond::plain(403, 'Not allowed.');
         }
         if ($base !== null && $base !== '' && TypeClass::of($type) === 'html') {
-            $body = HtmlBase::insert($body, $base);   // after the token, so a replay never reaches the parser
+            $body = $insertBase($body, $base);   // after the token, so a replay never reaches the parser
         }
 
         return [

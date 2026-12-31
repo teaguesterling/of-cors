@@ -92,3 +92,7 @@ These are PHP and web-server settings, not code. Check each on the live hosts an
 - `config.local.php` and `src/` are outside every document root.
 - The utote namespace for the cache has `allow_plain` on, with the `pages` and `page_parts` collections declared `sealed: false`. The settings collection stays sealed.
 
+## Notes for the browser matrix
+
+- The page that posts to the echo host (`/configure`) sends `Referrer-Policy: strict-origin-when-cross-origin`. With `no-referrer` or `same-origin` a browser sends `Origin: null` on that cross-origin form POST, and the echo host refuses it. Check in each engine that the echo host receives `Origin: https://of-cors.koowee.org`.
+

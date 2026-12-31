@@ -60,7 +60,7 @@ final class AppHandler
         }
         return match ($pages[$path]) {
             'index' => self::html(self::indexPage()),
-            'configure' => self::html(self::configurePage($query)),
+            'configure' => self::html(self::configurePage($query), ['Referrer-Policy' => 'strict-origin-when-cross-origin']),
             'warning' => self::html((string) file_get_contents(dirname(__DIR__, 2) . '/web/warning.html')),
         };
     }
@@ -186,9 +186,9 @@ final class AppHandler
     // ---- responses ----
 
     /** @return array{status:int,headers:array<string,string>,body:string} */
-    private static function html(string $body): array
+    private static function html(string $body, array $headers = []): array
     {
-        return self::wrap(['status' => 200, 'headers' => ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store'], 'body' => $body]);
+        return self::wrap(['status' => 200, 'headers' => $headers + ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store'], 'body' => $body]);
     }
 
     private static function text(int $status, string $body): array

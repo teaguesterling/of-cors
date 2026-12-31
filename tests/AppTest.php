@@ -114,7 +114,7 @@ final class AppTest extends TestCase
             $this->assertSame('same-origin', $r['headers']['Cross-Origin-Opener-Policy'] ?? null, $uri);
             $this->assertStringContainsString("frame-ancestors 'none'", $r['headers']['Content-Security-Policy'] ?? '', $uri);
             $this->assertSame('nosniff', $r['headers']['X-Content-Type-Options'] ?? null, $uri);
-            $this->assertSame('no-referrer', $r['headers']['Referrer-Policy'] ?? null, $uri);
+            $this->assertSame($uri === '/configure' ? 'strict-origin-when-cross-origin' : 'no-referrer', $r['headers']['Referrer-Policy'] ?? null, $uri);
         }
     }
 
@@ -235,4 +235,16 @@ final class AppTest extends TestCase
         $this->assertStringContainsString('href="/warning"', $r['body']);
         $this->assertStringNotContainsString('<script', $r['body']);
     }
+
+    public function test_the_configure_page_lets_the_echo_host_see_the_app_origin(): void
+    {
+        // A form POST sent under Referrer-Policy no-referrer (or same-origin) carries "Origin: null",
+        // and the echo host refuses that. This page is the one that posts, so it uses a policy that keeps the origin.
+        $r = $this->req('/configure', ['url' => 'https://a.example/']);
+        $this->assertSame('strict-origin-when-cross-origin', $r['headers']['Referrer-Policy']);
+        foreach (['/', '/warning', '/token', '/view/' . str_repeat('a', 26)] as $uri) {
+            $this->assertSame('no-referrer', $this->req($uri)['headers']['Referrer-Policy'], $uri);
+        }
+    }
 }
+

@@ -240,4 +240,41 @@ final class EchoTest extends TestCase
         $this->expectException(\RuntimeException::class);   // only a request that passed every check reaches the store
         $this->call($this->good());
     }
+
+    public function test_unsigned_or_replayed_or_foreign_requests_never_reach_the_html_parser(): void
+    {
+        $calls = 0;
+        $spy = function (string $html, string $base) use (&$calls): string { $calls++; return $html; };
+        $good = $this->good(['body' => '<html><head></head></html>', 'base' => 'https://a.example/']);
+        $run = fn (array $post, ?string $origin = self::APP, string $method = 'POST') =>
+            EchoHandler::handle(['REQUEST_METHOD' => $method] + ($origin !== null ? ['HTTP_ORIGIN' => $origin] : []), $post, self::NOW, $spy);
+
+        $unsigned = $good;
+        $unsigned['token'] = 'junk';
+        $this->assertSame(403, $run($unsigned)['status']);
+        $this->assertSame(403, $run($good, 'null')['status']);
+        $this->assertSame(403, $run($good, null)['status']);
+        $this->assertSame(405, $run($good, self::APP, 'GET')['status']);
+        $other = $good;
+        $other['token'] = Token::mint('other.example', self::NOW);
+        $this->assertSame(403, $run($other)['status']);
+        $bad = $good;
+        $bad['cors'] = ['Set-Cookie' => 'a'];
+        $this->assertSame(400, $run($bad)['status']);
+        $this->assertSame(0, $calls, 'no request without a good token reached the parser');
+
+        $this->assertSame(200, $run($good)['status']);
+        $this->assertSame(1, $calls, 'a good request reached it once');
+        $this->assertSame(403, $run($good)['status']);
+        $this->assertSame(1, $calls, 'a replay did not');
+    }
+
+    public function test_every_echo_response_is_no_store(): void
+    {
+        foreach ([$this->call($this->good()), $this->call($this->good(), 'null'), $this->call([], self::APP, 'GET'),
+                  $this->call($this->good(['type' => 'application/pdf']))] as $r) {
+            $this->assertSame('no-store', $r['headers']['Cache-Control'] ?? null, (string) $r['status']);
+        }
+    }
 }
+
