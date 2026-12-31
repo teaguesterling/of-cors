@@ -76,7 +76,11 @@ final class TokenTest extends TestCase
     public function test_tampered_signature_refused_and_does_not_burn_the_nonce(): void
     {
         $t = Token::mint(self::ECHO, 1000);
-        $bad = substr($t, 0, -1) . (substr($t, -1) === 'A' ? 'B' : 'A');
+        // Change the FIRST character of the signature. The last base64 character of a 32-byte value
+        // carries two unused bits, so changing only those leaves the same bytes (a 1-in-16 flake).
+        [$payload, $sig] = explode('.', $t, 2);
+        $sig[0] = $sig[0] === 'A' ? 'B' : 'A';
+        $bad = $payload . '.' . $sig;
         $this->assertFalse(Token::verify($bad, self::ECHO, 1000));
         $this->assertTrue(Token::verify($t, self::ECHO, 1000));
     }
