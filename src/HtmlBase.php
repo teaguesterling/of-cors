@@ -26,14 +26,20 @@ final class HtmlBase
         // A base the page already has keeps its meaning: resolve it against the target.
         $href = $base->toAsciiString();
         $target = null;
+        $hrefSeen = false;
         foreach (iterator_to_array($doc->getElementsByTagName('base')) as $old) {
-            if ($old->hasAttribute('href') && $target === null) {
+            if ($old->namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+                continue; // an svg or math element named base is not an HTML base
+            }
+            // A browser uses the first base that has an href, and the first that has a target.
+            if (!$hrefSeen && $old->hasAttribute('href')) {
+                $hrefSeen = true;
                 $resolved = Url::parse($old->getAttribute('href'), $base);
                 if ($resolved !== null && self::isHttp($resolved)) {
                     $href = $resolved->toAsciiString();
                 }
             }
-            if ($old->hasAttribute('target') && $target === null) {
+            if ($target === null && $old->hasAttribute('target')) {
                 $target = $old->getAttribute('target');
             }
             $old->remove();
