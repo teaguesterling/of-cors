@@ -24,34 +24,54 @@ final class Token
         return self::b64($payload) . '.' . self::b64(self::sign($payload));
     }
 
-    /** Checks signature, age and host, in that order. Only then it uses up the nonce. */
+    /** Checks signature, age and host, in that order, then uses the nonce up. */
     public static function verify(string $token, string $echoHost, int $now): bool
     {
+        $found = self::check($token, $echoHost, $now);
+        return $found !== null && self::consume($found);
+    }
+
+    /**
+     * Everything verify() checks, except the nonce. It touches no storage, so it works with the
+     * database down. Returns the nonce to pass to consume(), or null.
+     * @return array{nonce:string,expires:int}|null
+     */
+    public static function check(string $token, string $echoHost, int $now): ?array
+    {
         if (strlen($token) > self::MAX_LENGTH || substr_count($token, '.') !== 1) {
-            return false;
+            return null;
         }
         [$p, $s] = explode('.', $token, 2);
         $payload = self::unb64($p);
         $sig = self::unb64($s);
         if ($payload === null || $sig === null) {
-            return false;
+            return null;
         }
         if (!hash_equals(self::sign($payload), $sig)) {
-            return false;
+            return null;
         }
         $parts = explode('|', $payload);
         if (count($parts) !== 4 || $parts[0] !== 'v1' || !ctype_digit($parts[2]) || !preg_match('/^[0-9a-f]{32}$/D', $parts[3])) {
-            return false;
+            return null;
         }
         $issued = (int) $parts[2];
         if ($now < $issued || $now > $issued + self::LIFETIME) {
-            return false;
+            return null;
         }
         if (!hash_equals($parts[1], $echoHost)) {
-            return false;
+            return null;
         }
+        return ['nonce' => $parts[3], 'expires' => $issued + self::LIFETIME];
+    }
+
+    /**
+     * Uses the nonce up. False if it was seen before.
+     * @param array{nonce:string,expires:int} $found
+     */
+    public static function consume(array $found): bool
+    {
         $store = self::$store ?? throw new \RuntimeException('Token::useStore() was not called');
-        return $store->consume($parts[3], $issued + self::LIFETIME);
+        return $store->consume($found['nonce'], $found['expires']);
     }
 
     private static function sign(string $payload): string

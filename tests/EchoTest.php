@@ -208,4 +208,36 @@ final class EchoTest extends TestCase
         $this->assertSame(400, $this->call($this->good(['body' => ['x']]))['status']);
         $this->assertSame(403, $this->call($this->good(['token' => ['x']]))['status']);
     }
+
+    public function test_base_must_use_the_target_grammar(): void
+    {
+        foreach (['https://user@a.example/', 'https://user:pw@a.example/', 'https://a.example\\@b.example/', "https://a.example/\x00",
+                  'a.example/', '//a.example/', 'ftp://a.example/', 'https://a..example/', 'https://0x7f.1/', 'https://2130706433/'] as $bad) {
+            $this->assertSame(400, $this->call($this->good(['base' => $bad]))['status'], $bad);
+        }
+        $this->assertSame(200, $this->call($this->good(['body' => '<html><head></head></html>', 'base' => 'http://device.local:8080/app/']))['status']);
+    }
+
+    public function test_a_400_does_not_burn_the_token(): void
+    {
+        $post = $this->good(['base' => 'https://user@a.example/']);
+        $this->assertSame(400, $this->call($post)['status']);
+        $post['base'] = 'https://a.example/';
+        $this->assertSame(200, $this->call($post)['status'], 'the same token still works');
+        $this->assertSame(403, $this->call($post)['status'], 'and works once');
+    }
+
+    public function test_the_database_is_not_touched_until_everything_else_has_passed(): void
+    {
+        Token::useStore(new class implements \OfCors\NonceStore {
+            public function consume(string $nonce, int $expires): bool { throw new \RuntimeException('database down'); }
+        });
+        $this->assertSame(405, $this->call($this->good(), self::APP, 'GET')['status']);
+        $this->assertSame(403, $this->call($this->good(), 'null')['status']);
+        $this->assertSame(403, $this->call(['token' => 'junk', 'body' => 'x'])['status']);
+        $this->assertSame(400, $this->call($this->good(['cors' => ['Set-Cookie' => 'a']]))['status']);
+        $this->assertSame(400, $this->call($this->good(['type' => 'application/pdf']))['status']);
+        $this->expectException(\RuntimeException::class);   // only a request that passed every check reaches the store
+        $this->call($this->good());
+    }
 }

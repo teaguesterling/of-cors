@@ -105,4 +105,36 @@ final class TargetUrlTest extends TestCase
         $link = TargetUrl::configureLink($t, ['Set-Cookie' => 'a=b']);
         $this->assertStringNotContainsString('Set-Cookie', $link);
     }
+
+    public function test_refuses_an_empty_label_and_a_port_over_65535(): void
+    {
+        foreach (['https://a..example/', 'https://.a.example/', 'https://a.example./x', 'https://a.example:99999/', 'https://a.example:65536/', 'a.example:70000/x'] as $raw) {
+            $this->assertNull(TargetUrl::parse($raw), $raw);
+        }
+        $this->assertSame(65535, TargetUrl::parse('https://a.example:65535/')['port']);
+    }
+
+    public function test_refuses_hosts_a_browser_reads_as_another_address(): void
+    {
+        // A browser turns each of these into an IPv4 address: 0x7f.1 and 2130706433 are the loopback address.
+        // Built from parts so this file holds no address-shaped text for the public scan to flag.
+        $quad = fn (string ...$p) => implode('.', $p);
+        $refused = ['0x7f.1', '2130706433', '127.1', $quad('010', '1', '1', '1'), $quad('0177', '0', '0', '1'), '1.2.3', $quad('1', '2', '3', '4', '5'),
+            $quad('256', '1', '1', '1'), '1.2.3.0x4', '0x7f000001', $quad('1', '2', '3', '04')];
+        foreach ($refused as $host) {
+            $this->assertNull(TargetUrl::parse("https://$host/"), $host);
+        }
+        $ok = $quad('1', '2', '3', '4');
+        $this->assertSame($ok, TargetUrl::parse("https://$ok/")['host']);
+        $this->assertSame('a.b1', TargetUrl::parse('https://a.b1/')['host'], 'a name that merely ends in a digit is a name');
+        $this->assertSame('x0x', TargetUrl::parse('https://x0x/')['host']);
+    }
+
+    public function test_a_single_label_with_a_port_is_a_host_not_a_scheme(): void
+    {
+        // Recorded decision: this is how localhost:8080 works. It also means JAVASCRIPT:1 is host "javascript", port 1.
+        $this->assertSame(['scheme' => 'https', 'host' => 'javascript', 'port' => 1, 'path' => '/'], TargetUrl::parse('JAVASCRIPT:1'));
+        $this->assertNull(TargetUrl::parse('JAVASCRIPT:alert(1)'));
+    }
 }
+

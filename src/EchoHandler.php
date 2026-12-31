@@ -23,7 +23,9 @@ final class EchoHandler
             return Respond::plain(403, 'Not allowed.');
         }
         $token = $post['token'] ?? null;
-        if (!is_string($token)) {
+        // The signature, age and host. No database yet: an invalid token is refused without one.
+        $found = is_string($token) ? Token::check($token, (string) Config::get('ECHO_HOST'), $now) : null;
+        if ($found === null) {
             return Respond::plain(403, 'Not allowed.');
         }
 
@@ -42,17 +44,16 @@ final class EchoHandler
         if (!$policy['ok']) {
             return Respond::plain(400, implode("\n", $policy['errors']));
         }
-        if ($base !== null && $base !== '' && TypeClass::of($type) === 'html') {
-            try {
-                $body = HtmlBase::insert($body, $base);
-            } catch (\InvalidArgumentException) {
-                return Respond::plain(400, 'Bad base URL.');
-            }
+        if ($base !== null && $base !== '' && (!preg_match('#^https?://#i', $base) || TargetUrl::parse($base) === null)) {
+            return Respond::plain(400, 'Bad base URL.');
         }
 
-        // Last, because it uses the token up.
-        if (!Token::verify($token, (string) Config::get('ECHO_HOST'), $now)) {
+        // Last of the checks, because it uses the token up and is the first use of the database.
+        if (!Token::consume($found)) {
             return Respond::plain(403, 'Not allowed.');
+        }
+        if ($base !== null && $base !== '' && TypeClass::of($type) === 'html') {
+            $body = HtmlBase::insert($body, $base);   // after the token, so a replay never reaches the parser
         }
 
         return [

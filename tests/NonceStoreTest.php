@@ -47,4 +47,27 @@ final class NonceStoreTest extends TestCase
         $this->assertTrue($s->consume('fresh', 950));
         $this->assertFalse($s->consume('fresh', 950), 'a row expired 50 s ago is still kept');
     }
+
+    public function test_pdo_store_connects_only_when_it_is_used(): void
+    {
+        $opened = 0;
+        $store = new PdoNonceStore(function () use (&$opened): \PDO {
+            $opened++;
+            $pdo = new \PDO('sqlite::memory:');
+            $pdo->exec('CREATE TABLE of_cors_nonce (nonce CHAR(32) NOT NULL PRIMARY KEY, expires INT NOT NULL)');
+            return $pdo;
+        }, fn () => 1000);
+        $this->assertSame(0, $opened, 'building the store opens nothing');
+        $this->assertTrue($store->consume('n1', 1060));
+        $this->assertFalse($store->consume('n1', 1060));
+        $this->assertSame(1, $opened, 'one connection, made on first use');
+    }
+
+    public function test_pdo_store_reports_a_database_that_is_down(): void
+    {
+        $store = new PdoNonceStore(fn () => new \PDO('mysql:host=127.0.0.1;port=1;dbname=x', 'u', 'p'), fn () => 1000);
+        $this->expectException(\PDOException::class);
+        $store->consume('n1', 1060);
+    }
 }
+

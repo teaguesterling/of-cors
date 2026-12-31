@@ -128,4 +128,32 @@ final class TokenTest extends TestCase
         $this->expectException(\RuntimeException::class);
         Token::mint(self::ECHO, 1000);
     }
+
+    public function test_check_does_not_use_the_token_up(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertNotNull(Token::check($t, self::ECHO, 1000));
+        $this->assertNotNull(Token::check($t, self::ECHO, 1001), 'still valid after a check');
+        $this->assertTrue(Token::verify($t, self::ECHO, 1002));
+        $this->assertFalse(Token::verify($t, self::ECHO, 1003));
+    }
+
+    public function test_check_refuses_what_verify_refuses(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertNull(Token::check($t, 'other.example', 1000));
+        $this->assertNull(Token::check($t, self::ECHO, 1061));
+        $this->assertNull(Token::check('junk', self::ECHO, 1000));
+    }
+
+    public function test_check_never_touches_the_store(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        Token::useStore(new class implements \OfCors\NonceStore {
+            public function consume(string $nonce, int $expires): bool { throw new \RuntimeException('database down'); }
+        });
+        $this->assertNotNull(Token::check($t, self::ECHO, 1000));
+        $this->assertNull(Token::check('junk', self::ECHO, 1000));
+    }
 }
+
