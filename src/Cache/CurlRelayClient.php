@@ -9,7 +9,9 @@ final class CurlRelayClient implements RelayClient
     {
         $p = parse_url($baseUrl);
         $host = is_array($p) ? ($p['host'] ?? '') : '';
-        $ok = is_array($p) && !isset($p['user']) && !isset($p['pass']) && $host !== ''
+        $clean = !preg_match('/[\x00-\x20\x7f]/', $baseUrl);   // no space, tab, newline or control character
+        $ok = $clean && is_array($p) && !isset($p['query']) && !isset($p['fragment']) && !str_contains($baseUrl, '#') && !str_contains($baseUrl, '?')
+            && !isset($p['user']) && !isset($p['pass']) && $host !== ''
             && (($p['scheme'] ?? '') === 'https' || (($p['scheme'] ?? '') === 'http' && $host === '127.0.0.1'));
         if (!$ok) {
             throw new \InvalidArgumentException('The relay URL must be https (or http on 127.0.0.1 for tests).');
