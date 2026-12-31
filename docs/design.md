@@ -89,7 +89,7 @@ These are PHP and web-server settings, not code. Check each on the live hosts an
 - `display_errors` is off and `expose_php` is off, so a warning never prints into a response and no `X-Powered-By` header names the PHP version.
 - Every response on the echo and cache hosts carries the three safe headers, including a 404, a 405 and a forced 500. Check with `curl -I`.
 - No parent-domain cookie is set by any host, and the hosts send no `includeSubDomains` HSTS header.
-- `config.local.php` and `src/` are outside every document root.
+- In the hosting panel, each host's document root is its own folder: `public/app`, `public/echo`, `public/cache`. Nothing else is a document root. `config.local.php`, `src/` and `web/` are outside every document root (the app host serves `web/` files itself, from a fixed list).
 - The utote namespace for the cache has `allow_plain` on, with the `pages` and `page_parts` collections declared `sealed: false`. The settings collection stays sealed.
 
 ## Notes for the browser matrix
