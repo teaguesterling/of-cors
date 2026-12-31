@@ -260,5 +260,15 @@ final class AppTest extends TestCase
         $this->assertSame(405, $this->req('/', [], [], true, 'POST', ['url' => 'a.example'])['status']);
         $this->assertSame(405, $this->req('/warning', [], [], true, 'POST')['status']);
     }
+
+    public function test_the_serve_form_never_falls_back_to_a_get(): void
+    {
+        // If configure.js fails to load, the browser submits the form itself. A GET would put the target and every CORS field in a log.
+        $body = $this->req('/configure', ['url' => 'https://a.example/'])['body'];
+        $this->assertSame(1, preg_match('#<form id="serve-form"[^>]*>#', $body, $m));
+        $this->assertStringContainsString('method="post"', $m[0]);
+        $this->assertStringContainsString('action="/configure"', $m[0]);
+        $this->assertStringNotContainsString('method="get"', $body);
+    }
 }
 

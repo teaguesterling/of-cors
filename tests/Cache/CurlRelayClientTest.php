@@ -12,7 +12,8 @@ final class CurlRelayClientTest extends TestCase
     public static function badUrls(): iterable
     {
         foreach (['http://127.0.0.1.evil.example', 'http://127.0.0.1.evil.example:80/x', 'http://127.0.0.1@evil.example/', 'http://127.0.0.1:80@evil.example/',
-                  'http://127.0.0.1:99999', 'http://localhost', 'http://relay.example', 'ftp://relay.example', 'https://', 'https:///x', 'relay.example'] as $u) {
+                  'http://127.0.0.1:99999', 'http://localhost', 'http://relay.example', 'ftp://relay.example', 'https://', 'https:///x', 'relay.example',
+                  'https:// relay.example', "https://relay.example\n", "https://relay.example/\tx", 'https://relay.example/ x', 'https://relay.example/#frag', 'https://relay.example/base?x=1', 'https://relay.example?x=1'] as $u) {
             yield $u => [$u];
         }
     }

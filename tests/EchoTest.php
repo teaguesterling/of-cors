@@ -228,6 +228,16 @@ final class EchoTest extends TestCase
         $this->assertSame(403, $this->call($post)['status'], 'and works once');
     }
 
+    public function test_a_refused_base_does_not_burn_the_token(): void
+    {
+        // The base is the last check before the token is used up. Red if consume() moves above it.
+        $post = $this->good(['base' => 'https://user@a.example/']);
+        $this->assertSame(400, $this->call($post)['status']);
+        $post['base'] = 'https://a.example/';
+        $this->assertSame(200, $this->call($post)['status'], 'the same token still works after a refused base');
+        $this->assertSame(403, $this->call($post)['status'], 'and works once');
+    }
+
     public function test_the_database_is_not_touched_until_everything_else_has_passed(): void
     {
         Token::useStore(new class implements \OfCors\NonceStore {

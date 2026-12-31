@@ -171,7 +171,7 @@ final class AppHandler
             $fields .= '<label for="' . $name . '">' . self::e($label) . '</label>'
                 . '<input type="text" id="' . $name . '" name="' . $name . '" value="' . self::e(is_string($v) ? $v : '') . '">';
         }
-        $form = '<form id="serve-form" data-echo="https://' . self::e((string) Config::get('ECHO_HOST')) . '/serve" data-target="' . self::e($url) . '">'
+        $form = '<form id="serve-form" method="post" action="/configure" data-echo="https://' . self::e((string) Config::get('ECHO_HOST')) . '/serve" data-target="' . self::e($url) . '">'
             . '<input type="hidden" name="url" value="' . self::e($url) . '">'
             . $fields
             . '<label for="serve">Serve the page over</label><select id="serve" name="serve" required>'

@@ -285,5 +285,42 @@ final class CacheHostTest extends TestCase
             @rmdir($dir);
         }
     }
+
+    public function test_a_php_fatal_in_the_cache_host_still_carries_every_header(): void
+    {
+        // A stub relay answers with a body bigger than the memory limit, so the real front controller dies in a fatal after its headers are set.
+        $big = sys_get_temp_dir() . '/ofc-big-' . bin2hex(random_bytes(4)) . '.php';
+        file_put_contents($big, '<?php header("Content-Type: application/json"); echo str_repeat("x", 12 * 1024 * 1024);');
+        $relayPort = random_int(20000, 30000);
+        $cachePort = $relayPort + 1;
+        $cfg = sys_get_temp_dir() . '/ofc-fatal-' . bin2hex(random_bytes(4)) . '.php';
+        file_put_contents($cfg, '<?php return ' . var_export(['CACHE_ENABLED' => true, 'UTOTE_URL' => "http://127.0.0.1:$relayPort", 'UTOTE_NS' => 'a/b/c', 'UTOTE_TOKEN' => 't', 'APP_HOST' => 'of-cors.koowee.org'], true) . ';');
+        $quiet = [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']];
+        $relay = proc_open(['php', '-d', 'memory_limit=256M', '-S', "127.0.0.1:$relayPort", $big], $quiet, $p1);
+        $cache = proc_open(['php', '-d', 'memory_limit=8M', '-d', 'display_errors=1', '-S', "127.0.0.1:$cachePort", dirname(__DIR__) . '/fixtures/cache_router.php'], $quiet, $p2, null, ['OF_CORS_TEST_CONFIG' => $cfg, 'PATH' => (string) getenv('PATH')]);
+        $this->assertIsResource($relay);
+        $this->assertIsResource($cache);
+        try {
+            $body = false;
+            for ($i = 0; $i < 50 && $body === false; $i++) {
+                usleep(100000);
+                $body = @file_get_contents("http://127.0.0.1:$cachePort/p/abcdefghijklmnopqrstuvwxyz", false, stream_context_create(['http' => ['ignore_errors' => true]]));
+            }
+            $headers = $http_response_header ?? [];
+            $this->assertStringContainsString('Allowed memory size', (string) $body, 'the request did die in a PHP fatal (display_errors shows it)');
+            $this->assertContains('Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups', $headers);
+            $this->assertContains('X-Content-Type-Options: nosniff', $headers);
+            $this->assertContains('Referrer-Policy: no-referrer', $headers);
+            $this->assertContains('X-Robots-Tag: noindex', $headers);
+            $this->assertContains('Cache-Control: no-store', $headers);
+        } finally {
+            foreach ([$relay, $cache] as $proc) {
+                proc_terminate($proc);
+                proc_close($proc);
+            }
+            @unlink($big);
+            @unlink($cfg);
+        }
+    }
 }
 
