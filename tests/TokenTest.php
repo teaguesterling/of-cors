@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+
+namespace OfCors\Tests;
+
+use OfCors\Config;
+use OfCors\MemoryNonceStore;
+use OfCors\Token;
+use PHPUnit\Framework\TestCase;
+
+final class TokenTest extends TestCase
+{
+    private const ECHO = 'echo.example';
+    private string $cfg = '';
+
+    protected function setUp(): void
+    {
+        // Each test makes its own secret. No real secret is in the repo.
+        $this->cfg = tempnam(sys_get_temp_dir(), 'ofc');
+        file_put_contents($this->cfg, "<?php return ['TOKEN_SECRET' => '" . bin2hex(random_bytes(16)) . "'];");
+        Config::load($this->cfg);
+        Token::useStore(new MemoryNonceStore());
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->cfg);
+        Config::reset();
+    }
+
+    public function test_valid_once(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertTrue(Token::verify($t, self::ECHO, 1000));
+    }
+
+    public function test_second_use_refused(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertTrue(Token::verify($t, self::ECHO, 1001));
+        $this->assertFalse(Token::verify($t, self::ECHO, 1002));
+    }
+
+    public function test_expired_at_61_seconds(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertFalse(Token::verify($t, self::ECHO, 1061));
+    }
+
+    public function test_valid_at_59_seconds(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertTrue(Token::verify($t, self::ECHO, 1059));
+    }
+
+    public function test_valid_at_exactly_60_seconds_refused_at_61_only(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertTrue(Token::verify($t, self::ECHO, 1060));
+    }
+
+    public function test_token_from_the_future_refused(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertFalse(Token::verify($t, self::ECHO, 999));
+    }
+
+    public function test_other_echo_host_refused(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $this->assertFalse(Token::verify($t, 'other.example', 1000));
+        // a refused host does not burn the nonce
+        $this->assertTrue(Token::verify($t, self::ECHO, 1000));
+    }
+
+    public function test_tampered_signature_refused_and_does_not_burn_the_nonce(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        $bad = substr($t, 0, -1) . (substr($t, -1) === 'A' ? 'B' : 'A');
+        $this->assertFalse(Token::verify($bad, self::ECHO, 1000));
+        $this->assertTrue(Token::verify($t, self::ECHO, 1000));
+    }
+
+    public function test_tampered_payload_refused(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        [$payload, $sig] = explode('.', $t, 2);
+        $forged = rtrim(strtr(base64_encode(str_replace('1000', '9999', (string) base64_decode(strtr($payload, '-_', '+/')))), '+/', '-_'), '=');
+        $this->assertFalse(Token::verify($forged . '.' . $sig, self::ECHO, 1000));
+    }
+
+    public function test_garbage_refused(): void
+    {
+        foreach (['', '.', 'a.b', 'nodot', str_repeat('a', 5000), "a.b\0"] as $g) {
+            $this->assertFalse(Token::verify($g, self::ECHO, 1000), $g);
+        }
+    }
+
+    public function test_token_signed_with_another_secret_refused(): void
+    {
+        $t = Token::mint(self::ECHO, 1000);
+        file_put_contents($this->cfg, "<?php return ['TOKEN_SECRET' => '" . bin2hex(random_bytes(16)) . "'];");
+        Config::load($this->cfg);
+        $this->assertFalse(Token::verify($t, self::ECHO, 1000));
+    }
+
+    public function test_two_tokens_have_different_nonces(): void
+    {
+        $this->assertNotSame(Token::mint(self::ECHO, 1000), Token::mint(self::ECHO, 1000));
+    }
+
+    public function test_no_secret_is_an_error_not_a_weak_token(): void
+    {
+        file_put_contents($this->cfg, "<?php return [];");
+        Config::load($this->cfg);
+        $this->expectException(\RuntimeException::class);
+        Token::mint(self::ECHO, 1000);
+    }
+}
