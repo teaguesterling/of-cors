@@ -55,12 +55,13 @@ final class AppHandler
         if (!isset($pages[$path])) {
             return self::text(404, 'Not found.');
         }
-        if ($method !== 'GET') {
+        // The home form posts its address to /configure, so a server log never keeps it. A ?url= link still fills the form.
+        if ($method !== 'GET' && !($method === 'POST' && $path === '/configure')) {
             return self::text(405, 'Use GET.');
         }
         return match ($pages[$path]) {
             'index' => self::html(self::indexPage()),
-            'configure' => self::html(self::configurePage($query), ['Referrer-Policy' => 'strict-origin-when-cross-origin']),
+            'configure' => self::html(self::configurePage($method === 'POST' ? ['url' => $post['url'] ?? ''] : $query), ['Referrer-Policy' => 'strict-origin-when-cross-origin']),
             'warning' => self::html((string) file_get_contents(dirname(__DIR__, 2) . '/web/warning.html')),
         };
     }
@@ -134,7 +135,7 @@ final class AppHandler
     {
         return self::shell('of-cors', '<h1>of-cors</h1>'
             . '<p>Serve a page with the CORS headers you choose. Enter its address. Nothing is fetched until you ask.</p>'
-            . '<form action="/configure" method="get"><label for="url">Page address</label>'
+            . '<form action="/configure" method="post"><label for="url">Page address</label>'
             . '<input type="text" id="url" name="url" placeholder="host.example/page.html" autocomplete="off" spellcheck="false">'
             . '<button type="submit">Set up</button></form>'
             . '<p><a href="/warning">How it works, and what it costs</a></p>');

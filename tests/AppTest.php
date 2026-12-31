@@ -231,7 +231,8 @@ final class AppTest extends TestCase
         $r = $this->req('/');
         $this->assertStringContainsString('name="url"', $r['body']);
         $this->assertStringContainsString('action="/configure"', $r['body']);
-        $this->assertStringContainsString('method="get"', $r['body']);
+        $this->assertStringContainsString('method="post"', $r['body']);
+        $this->assertStringNotContainsString('method="get"', $r['body'], 'a GET form would put the address in a log');
         $this->assertStringContainsString('href="/warning"', $r['body']);
         $this->assertStringNotContainsString('<script', $r['body']);
     }
@@ -245,6 +246,19 @@ final class AppTest extends TestCase
         foreach (['/', '/warning', '/token', '/view/' . str_repeat('a', 26)] as $uri) {
             $this->assertSame('no-referrer', $this->req($uri)['headers']['Referrer-Policy'], $uri);
         }
+    }
+
+    public function test_the_home_form_posts_so_the_address_stays_out_of_logs(): void
+    {
+        $r = $this->req('/configure', [], [], true, 'POST', ['url' => 'device.local:8080/app/index.html']);
+        $this->assertSame(200, $r['status']);
+        $this->assertStringContainsString('data-target="https://device.local:8080/app/index.html"', $r['body']);
+        $this->assertSame('strict-origin-when-cross-origin', $r['headers']['Referrer-Policy']);
+        $this->assertSame('no-store', $r['headers']['Cache-Control']);
+        // A link with ?url= still fills the form (recorded in the design), and a POST to any other page is refused.
+        $this->assertStringContainsString('data-target="https://a.example/"', $this->req('/configure', ['url' => 'a.example/'])['body']);
+        $this->assertSame(405, $this->req('/', [], [], true, 'POST', ['url' => 'a.example'])['status']);
+        $this->assertSame(405, $this->req('/warning', [], [], true, 'POST')['status']);
     }
 }
 

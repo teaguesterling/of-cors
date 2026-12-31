@@ -220,9 +220,10 @@ final class EchoTest extends TestCase
 
     public function test_a_400_does_not_burn_the_token(): void
     {
-        $post = $this->good(['base' => 'https://user@a.example/']);
+        // A field the token check does not look at. Red only if a refusal uses the token up.
+        $post = $this->good(['cors' => ['Set-Cookie' => 'a=b']]);
         $this->assertSame(400, $this->call($post)['status']);
-        $post['base'] = 'https://a.example/';
+        $post['cors'] = ['Access-Control-Allow-Origin' => 'https://b.example'];
         $this->assertSame(200, $this->call($post)['status'], 'the same token still works');
         $this->assertSame(403, $this->call($post)['status'], 'and works once');
     }
@@ -251,6 +252,10 @@ final class EchoTest extends TestCase
 
         $unsigned = $good;
         $unsigned['token'] = 'junk';
+        // Control first: the seam is wired and a good request reaches it. Without it, the cases below pass for nothing.
+        $this->assertSame(200, EchoHandler::handle(['REQUEST_METHOD' => 'POST', 'HTTP_ORIGIN' => self::APP], $this->good(['body' => '<html><head></head></html>', 'base' => 'https://a.example/']), self::NOW, $spy)['status'], 'the parser seam is not wired');
+        $this->assertSame(1, $calls, 'the parser seam is not wired');
+        $calls = 0;
         $this->assertSame(403, $run($unsigned)['status']);
         $this->assertSame(403, $run($good, 'null')['status']);
         $this->assertSame(403, $run($good, null)['status']);

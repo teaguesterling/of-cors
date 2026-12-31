@@ -7,8 +7,12 @@ final class CurlRelayClient implements RelayClient
 {
     public function __construct(private string $baseUrl, private string $token)
     {
-        if (!str_starts_with($baseUrl, 'https://') && !str_starts_with($baseUrl, 'http://127.0.0.1')) {
-            throw new \InvalidArgumentException('The relay URL must be https (or loopback for tests).');
+        $p = parse_url($baseUrl);
+        $host = is_array($p) ? ($p['host'] ?? '') : '';
+        $ok = is_array($p) && !isset($p['user']) && !isset($p['pass']) && $host !== ''
+            && (($p['scheme'] ?? '') === 'https' || (($p['scheme'] ?? '') === 'http' && $host === '127.0.0.1'));
+        if (!$ok) {
+            throw new \InvalidArgumentException('The relay URL must be https (or http on 127.0.0.1 for tests).');
         }
     }
 
@@ -28,7 +32,6 @@ final class CurlRelayClient implements RelayClient
         }
         $text = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
         if ($text === false) {
             return ['status' => 0, 'json' => null];
         }

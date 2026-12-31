@@ -96,3 +96,5 @@ These are PHP and web-server settings, not code. Check each on the live hosts an
 
 - The page that posts to the echo host (`/configure`) sends `Referrer-Policy: strict-origin-when-cross-origin`. With `no-referrer` or `same-origin` a browser sends `Origin: null` on that cross-origin form POST, and the echo host refuses it. Check in each engine that the echo host receives `Origin: https://of-cors.koowee.org`.
 
+The home form posts the address to `/configure`, so a web server log never keeps it. A link with `?url=` still fills the form, and that address does appear in a log. Share such a link only for a page address that is not private.
+
